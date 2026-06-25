@@ -44,12 +44,14 @@
   .panel{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px;}
   .panel h3{margin:0 0 10px; font-size:14px; color:var(--muted); font-weight:600; letter-spacing:1px;}
   .qr-box{background:#fff; border-radius:12px; padding:12px; display:flex; align-items:center; justify-content:center;}
-  #qr{width:180px; height:180px;}
+  #qr{width:180px; height:180px; display:flex; align-items:center; justify-content:center;}
+  #qr img{width:180px; height:180px; image-rendering:pixelated;}
   .url{margin-top:10px; font-size:12px; color:var(--accent); word-break:break-all; text-align:center;}
   @media (max-width:760px){
     .side{flex:1 1 100%; flex-direction:row; flex-wrap:wrap;}
     .panel{flex:1 1 100%;}
     #qr{width:150px;height:150px;}
+    #qr img{width:150px;height:150px;}
     .cloud-wrap{min-height:56vh;}
   }
 </style>
@@ -82,14 +84,14 @@
       </div>
       <div class="panel">
         <h3>掃我加入</h3>
-        <div class="qr-box"><canvas id="qr"></canvas></div>
+        <div class="qr-box"><div id="qr"></div></div>
         <div class="url" id="urlText"></div>
       </div>
     </div>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.js"></script>
   <script>
   (function(){
@@ -237,9 +239,14 @@
 
     var pageUrl = window.location.href.split('#')[0];
     document.getElementById('urlText').textContent = pageUrl;
-    if(window.QRCode && QRCode.toCanvas){
-      QRCode.toCanvas(document.getElementById('qr'), pageUrl, { width:180, margin:1 }, function(){});
-    }
+    try{
+      if(window.qrcode){
+        var qr = qrcode(0, 'M');
+        qr.addData(pageUrl);
+        qr.make();
+        document.getElementById('qr').innerHTML = qr.createImgTag(6, 4);
+      }
+    }catch(err){ /* QR 產生失敗時，下方仍會顯示網址文字 */ }
 
     // 視窗大小改變時重排
     var resizeTimer = null;
