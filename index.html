@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>文字雲 · Word Cloud</title>
+<style>
+  :root{
+    --bg1:#0f172a; --bg2:#1e293b; --card:rgba(255,255,255,0.06);
+    --line:rgba(255,255,255,0.12); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    font-family:"Microsoft JhengHei","Noto Sans TC",system-ui,-apple-system,sans-serif;
+    color:var(--txt);
+    background:radial-gradient(1200px 800px at 80% -10%, #1d4ed8 0%, transparent 55%),
+               radial-gradient(1000px 700px at -10% 110%, #0ea5e9 0%, transparent 50%),
+               linear-gradient(160deg,var(--bg1),var(--bg2));
+    min-height:100vh; display:flex; flex-direction:column;
+  }
+  header{padding:18px 22px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;}
+  .brand{font-size:22px; font-weight:800; letter-spacing:1px;}
+  .brand small{display:block; font-size:12px; color:var(--muted); font-weight:500; letter-spacing:2px;}
+  .stat{margin-left:auto; color:var(--muted); font-size:14px;}
+  .stat b{color:var(--accent); font-size:18px;}
+  .input-bar{padding:0 22px 8px;}
+  .input-card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px;}
+  .form{display:flex; gap:10px;}
+  input[type=text]{flex:1; padding:14px 16px; border-radius:12px; border:1px solid var(--line);
+    background:rgba(0,0,0,.25); color:var(--txt); font-size:16px; outline:none;}
+  input[type=text]:focus{border-color:var(--accent);}
+  button{cursor:pointer; border:none; border-radius:12px; font-size:16px; font-weight:700; padding:14px 18px;}
+  .btn-send{background:var(--accent); color:#06283d;}
+  .btn-send:active{transform:translateY(1px);}
+  .btn-toggle{width:100%; background:rgba(255,255,255,.1); color:var(--txt); border:1px solid var(--line);}
+  main{flex:1; display:flex; gap:18px; padding:0 22px 22px; flex-wrap:wrap;}
+  .cloud-wrap{flex:1 1 520px; min-height:50vh; background:var(--card); border:1px solid var(--line);
+    border-radius:18px; padding:26px; position:relative; overflow:hidden;}
+  #cloud{display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; justify-content:center;
+    align-content:center; height:100%; min-height:46vh;}
+  .word{line-height:1; font-weight:800; padding:2px 4px; white-space:nowrap;
+    transition:font-size .4s ease, opacity .4s ease;
+    animation:pop .45s cubic-bezier(.2,.8,.2,1.4);}
+  .word.bump{animation:bump .5s ease;}
+  @keyframes pop{from{opacity:0; transform:scale(.4);} to{opacity:1; transform:scale(1);}}
+  @keyframes bump{0%{transform:scale(1);}40%{transform:scale(1.25);}100%{transform:scale(1);}}
+  .empty,.hidden-note{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:10px; color:var(--muted); font-size:16px; text-align:center; padding:20px;}
+  .side{flex:0 0 260px; display:flex; flex-direction:column; gap:16px;}
+  .panel{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px;}
+  .panel h3{margin:0 0 10px; font-size:14px; color:var(--muted); font-weight:600; letter-spacing:1px;}
+  .qr-box{background:#fff; border-radius:12px; padding:12px; display:flex; align-items:center; justify-content:center;}
+  #qr{width:180px; height:180px;}
+  .url{margin-top:10px; font-size:12px; color:var(--accent); word-break:break-all; text-align:center;}
+  @media (max-width:760px){
+    .side{flex:1 1 100%; flex-direction:row; flex-wrap:wrap;}
+    .panel{flex:1 1 100%;}
+    #qr{width:150px;height:150px;}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">文字雲<small>WORD CLOUD · 即時互動</small></div>
+    <div class="stat"><b id="totalCount">0</b> 個詞彙 · <span id="uniqueCount">0</span> 種</div>
+  </header>
+
+  <div class="input-bar">
+    <div class="input-card">
+      <form class="form" id="form">
+        <input id="input" type="text" maxlength="40" autocomplete="off" placeholder="輸入一個詞，按送出加進文字雲…" />
+        <button class="btn-send" type="submit">送出</button>
+      </form>
+    </div>
+  </div>
+
+  <main>
+    <div class="cloud-wrap">
+      <div id="cloud"></div>
+      <div class="empty" id="emptyNote">還沒有人輸入詞彙<br/>掃右側 QR Code 一起加入吧！</div>
+      <div class="hidden-note" id="hiddenNote" style="display:none;">🌫️ 文字雲已隱藏<br/><span id="hiddenSub"></span></div>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <h3>顯示控制</h3>
+        <button class="btn-toggle" id="toggle">隱藏文字雲</button>
+      </div>
+      <div class="panel">
+        <h3>掃我加入</h3>
+        <div class="qr-box"><canvas id="qr"></canvas></div>
+        <div class="url" id="urlText"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script>
+  (function(){
+    var SUPA_URL = 'https://vzyymzxfkwamprytmnic.supabase.co';
+    var SUPA_KEY = 'sb_publishable_br4kFsHV1K8HhtKDnBM_rw_jVKuYoUu';
+    var client = supabase.createClient(SUPA_URL, SUPA_KEY);
+
+    var palette = ['#38bdf8','#f472b6','#facc15','#34d399','#a78bfa','#fb923c','#22d3ee','#f87171','#4ade80','#e879f9'];
+    function colorFor(w){
+      var h=0; for(var i=0;i<w.length;i++){ h=(h*31 + w.charCodeAt(i))>>>0; }
+      return palette[h % palette.length];
+    }
+
+    var cloud = document.getElementById('cloud');
+    var emptyNote = document.getElementById('emptyNote');
+    var hiddenNote = document.getElementById('hiddenNote');
+    var hiddenSub = document.getElementById('hiddenSub');
+    var totalCountEl = document.getElementById('totalCount');
+    var uniqueCountEl = document.getElementById('uniqueCount');
+    var toggleBtn = document.getElementById('toggle');
+
+    var nodes = {};
+    var counts = {};
+    var visible = true;
+    var lastData = [];
+
+    function scale(c, max){
+      if(max < 1) max = 1;
+      return Math.round(16 + (c/max)*(74-16));
+    }
+
+    function render(list){
+      lastData = list;
+      var total = 0, max = 1, i;
+      for(i=0;i<list.length;i++){ total += list[i].cnt; if(list[i].cnt>max) max=list[i].cnt; }
+      totalCountEl.textContent = total;
+      uniqueCountEl.textContent = list.length;
+
+      if(!visible){
+        hiddenSub.textContent = '輸入持續進行中 · 已收集 ' + total + ' 個詞';
+        return;
+      }
+      emptyNote.style.display = list.length ? 'none' : 'flex';
+
+      var seen = {};
+      for(var j=0;j<list.length;j++){
+        var w = list[j].word, c = list[j].cnt; seen[w]=true;
+        var size = scale(c, max);
+        var node = nodes[w];
+        if(node){
+          node.style.fontSize = size + 'px';
+          node.style.order = (100000 - c);
+          if(counts[w] !== c){ node.classList.remove('bump'); void node.offsetWidth; node.classList.add('bump'); }
+        } else {
+          node = document.createElement('span');
+          node.className = 'word';
+          node.textContent = w;
+          node.style.color = colorFor(w);
+          node.style.fontSize = size + 'px';
+          node.style.order = (100000 - c);
+          cloud.appendChild(node);
+          nodes[w] = node;
+        }
+        node.title = w + ' × ' + c;
+        counts[w] = c;
+      }
+      for(var key in nodes){
+        if(!seen[key]){ if(nodes[key].parentNode) nodes[key].parentNode.removeChild(nodes[key]); delete nodes[key]; delete counts[key]; }
+      }
+    }
+
+    var refreshTimer = null;
+    function refresh(){
+      client.rpc('get_word_counts').then(function(res){
+        if(res.error){ return; }
+        var rows = res.data || [], list = [];
+        for(var i=0;i<rows.length;i++){ list.push({ word: String(rows[i].word), cnt: Number(rows[i].cnt) }); }
+        render(list);
+      });
+    }
+    function scheduleRefresh(){
+      if(refreshTimer) return;
+      refreshTimer = setTimeout(function(){ refreshTimer=null; refresh(); }, 350);
+    }
+
+    document.getElementById('form').addEventListener('submit', function(e){
+      e.preventDefault();
+      var inp = document.getElementById('input');
+      var val = (inp.value||'').trim();
+      if(!val) return;
+      inp.value='';
+      client.from('words').insert({ text: val }).then(function(res){
+        if(res.error){ inp.value = val; alert('送出失敗：' + res.error.message); return; }
+        scheduleRefresh();
+      });
+      inp.focus();
+    });
+
+    toggleBtn.addEventListener('click', function(){
+      visible = !visible;
+      if(visible){
+        toggleBtn.textContent = '隱藏文字雲';
+        hiddenNote.style.display = 'none';
+        cloud.style.visibility = 'visible';
+        render(lastData);
+      } else {
+        toggleBtn.textContent = '顯示文字雲';
+        cloud.style.visibility = 'hidden';
+        emptyNote.style.display = 'none';
+        hiddenNote.style.display = 'flex';
+        var total=0; for(var i=0;i<lastData.length;i++) total+=lastData[i].cnt;
+        hiddenSub.textContent = '輸入持續進行中 · 已收集 ' + total + ' 個詞';
+      }
+    });
+
+    client.channel('words-rt')
+      .on('postgres_changes', { event:'INSERT', schema:'public', table:'words' }, function(){ scheduleRefresh(); })
+      .subscribe();
+
+    var pageUrl = window.location.href.split('#')[0];
+    document.getElementById('urlText').textContent = pageUrl;
+    if(window.QRCode && QRCode.toCanvas){
+      QRCode.toCanvas(document.getElementById('qr'), pageUrl, { width:180, margin:1 }, function(){});
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+  })();
+  </script>
+</body>
+</html>
